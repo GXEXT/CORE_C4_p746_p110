@@ -1,0 +1,47 @@
+# Private inputs and local overrides
+GXSecurityILKey.local.h
+*.local.h
+*.local.ini
+.env
+.env.*
+*.pfx
+*.pem
+*.key
+
+# Visual Studio
+.vs/
+*.user
+*.ncb
+*.suo
+*.aps
+*.sdf
+*.opensdf
+*.ipch
+*.VC.db
+*.VC.opendb
+
+# Compiler and linker output
+/build/
+[Dd]ebug/
+[Rr]elease/
+*.obj
+*.pch
+*.res
+*.dll
+*.exe
+*.exp
+*.pdb
+*.ilk
+*.idb
+*.dep
+*.manifest
+*.tlog
+*.lastbuildstate
+*.map
+*.log
+*.dmp
+*.bak
+*.tmp
+BuildLog.htm
+Thumbs.db
+Desktop.ini

@@ -1,0 +1,765 @@
+--- a/CliExt.cpp
++++ b/CliExt.cpp
+@@ -4,6 +4,7 @@
+ #include "Encryption.h"
+ #include "L2NetworkVote.h"
+ #include "GX_ClientUpdaterServer.h"
++#include "GX_AntiBotServer.h"
+ 
+ CCliExt g_CliExt;
+ CLogger *m_Logger = 0;
+@@ -538,6 +539,8 @@
+ //			}
+ //		}
+ 	}
++
++	g_GXAntiBotServer.LoadINI();
+ }
+ 
+ 
+@@ -1840,3 +1843,16 @@
+ 
+ 
+ 
++
++
++void CCliExt::SendAntiBotChallenge(CUserSocket* pSocket)
++{
++	guard;
++	g_GXAntiBotServer.SendChallenge(pSocket);
++	unguard;
++}
++
++BOOL CCliExt::IsAntiBotInlineEnabled()
++{
++	return g_GXAntiBotServer.IsEnabled();
++}
+--- a/CliExt.h
++++ b/CliExt.h
+@@ -135,6 +135,10 @@
+ void EnviarRemoteGL2RenderActorLimitBroadCast(int value);
+ 
+ 
++// GX AntiBot Inline Tag (Interlude 746)
++void SendAntiBotChallenge(CUserSocket* pSocket);
++BOOL IsAntiBotInlineEnabled();
++
+ void EnviarClientFileUpdate(CUserSocket* pSocket, const WCHAR* fileName, const WCHAR* url, const WCHAR* md5, UINT fileSize, UINT version, UINT flags);
+ 
+ 
+--- a/User.h
++++ b/User.h
+@@ -702,7 +702,19 @@
+ 
+ 	BOOL inCastleSiegeZone;
+ 
+-	UserExtData() : gradePenaltySet(false), skillMasterFlag(0), preserveAbnormalTerritory(false), fakeRace(UINT_MAX), fakeSex(UINT_MAX), raceChangeZoneId(0), blockChatZoneId(0), BlockAppeZoneId(0), customVerAuraHero(true), hats_test_id(0), hats_test_timestamp(0),m_CtfUserFlag(0),m_CtfUserFlagWeapon(0), InstanceId(0), nCustomSubClassIndex(0), dropItems(true), inEventPvp(0), inEventPvpLocked(0), nNoSumarPVPniPk(0), nTestTvTUserSiFueCritico(0), m_TimeResTeleport(0), nInCustomEventClanZone(0), WeapontTypeHand(0), inZoneCustomEventPvp(0), inZoneCustomBuffBackup(0), EventPvpPointsTotal(0), EventPvpPointsTemporal(0), EventPvpCategoria(0), EventPvpDanio(0), nInCustomAntiRejunteZone(0), nInCustomAntiRejunteZoneTime(0), enviarDanio(1), custom_sex(-1), customSkin(-1), Race(-1), ColRadius(0), ColHeight(0), actualizarApariencias(TRUE), DropSpoilEnchantWeapon(1), DropSpoilEnchantArmor(1), shield_test_id(0), shield_test_timestamp(0), weapon_test_id(0), weapon_test_timestamp(0), EsMago(0), DropItemTerritoryIN(0), DropItemTerritory_ItemId(0),DropItemTerritory_ItemMin(0),DropItemTerritory_ItemMax(0), DropItemTerritory_ItemChance(0), PedirCaptcha(0), m_CustomSpawnCount(0), inCustomSpawnZone(0), puntosPvP(0), inZonePvPRank(0), inZoneNoVisualEffect(0), ultimoMultisell(0), ultimoMultisellCantidad(0), NoDownExpZone(0), teamArenaMatchId(0), teamArenaTeamId(0), teamArenaSide(0), teamArenaMode(0), teamArenaArenaId(0), teamArenaLocked(0), teamArenaAlive(0), inTeamArenaZone(0), nInBlockItemsZoneNormal(0), gxHideTeamAuraOnce(0), nInAntiRejunteAuditZone(0), nAntiRejunteAuditLastTick(0), inCastleSiegeZone(0) {};
++	// GX AntiBot Inline Tag - estado de sesion por personaje
++	DWORD gxABRequestId;
++	DWORD gxABNonceLo;
++	DWORD gxABNonceHi;
++	DWORD gxABKeyLo;
++	DWORD gxABKeyHi;
++	DWORD gxABChallengeTick;
++	volatile LONG gxABLastSeq;
++	volatile LONG gxABFailCount;
++	volatile LONG gxABPassCount;
++	volatile LONG gxABReady;
++
++	UserExtData() : gradePenaltySet(false), skillMasterFlag(0), preserveAbnormalTerritory(false), fakeRace(UINT_MAX), fakeSex(UINT_MAX), raceChangeZoneId(0), blockChatZoneId(0), BlockAppeZoneId(0), customVerAuraHero(true), hats_test_id(0), hats_test_timestamp(0),m_CtfUserFlag(0),m_CtfUserFlagWeapon(0), InstanceId(0), nCustomSubClassIndex(0), dropItems(true), inEventPvp(0), inEventPvpLocked(0), nNoSumarPVPniPk(0), nTestTvTUserSiFueCritico(0), m_TimeResTeleport(0), nInCustomEventClanZone(0), WeapontTypeHand(0), inZoneCustomEventPvp(0), inZoneCustomBuffBackup(0), EventPvpPointsTotal(0), EventPvpPointsTemporal(0), EventPvpCategoria(0), EventPvpDanio(0), nInCustomAntiRejunteZone(0), nInCustomAntiRejunteZoneTime(0), enviarDanio(1), custom_sex(-1), customSkin(-1), Race(-1), ColRadius(0), ColHeight(0), actualizarApariencias(TRUE), DropSpoilEnchantWeapon(1), DropSpoilEnchantArmor(1), shield_test_id(0), shield_test_timestamp(0), weapon_test_id(0), weapon_test_timestamp(0), EsMago(0), DropItemTerritoryIN(0), DropItemTerritory_ItemId(0),DropItemTerritory_ItemMin(0),DropItemTerritory_ItemMax(0), DropItemTerritory_ItemChance(0), PedirCaptcha(0), m_CustomSpawnCount(0), inCustomSpawnZone(0), puntosPvP(0), inZonePvPRank(0), inZoneNoVisualEffect(0), ultimoMultisell(0), ultimoMultisellCantidad(0), NoDownExpZone(0), teamArenaMatchId(0), teamArenaTeamId(0), teamArenaSide(0), teamArenaMode(0), teamArenaArenaId(0), teamArenaLocked(0), teamArenaAlive(0), inTeamArenaZone(0), nInBlockItemsZoneNormal(0), gxHideTeamAuraOnce(0), nInAntiRejunteAuditZone(0), nAntiRejunteAuditLastTick(0), inCastleSiegeZone(0), gxABRequestId(0), gxABNonceLo(0), gxABNonceHi(0), gxABKeyLo(0), gxABKeyHi(0), gxABChallengeTick(0), gxABLastSeq(0), gxABFailCount(0), gxABPassCount(0), gxABReady(0) {};
+ };
+ 
+ class CPrivateStoreItemData
+--- a/PacketHandler.cpp
++++ b/PacketHandler.cpp
+@@ -46,6 +46,7 @@
+ #include "ChatMobile.h"
+ #include "TeamArenaEvent.h"
+ #include "OlympiadField.h"
++#include "GX_AntiBotServer.h"
+ 
+ static UserSocketCallback *PHandler;
+ static UserSocketCallback userPacketHandler[256];
+@@ -422,6 +423,22 @@
+ 			}
+ 			if(validCS)
+ 			{
++				// Valida el tag GXAB despues del checksum existente y antes de
++				// que el paquete llegue al firewall o al handler original.
++				if(!g_GXAntiBotServer.ValidatePacket(pSocket, opCode, packet))
++				{
++					packetCS.previous = packetCS.current;
++
++					if(threadIndex < 26)
++					{
++						g_LastUsedPacket[threadIndex] = 0;
++						g_LastUsedPacketEx[threadIndex] = 0;
++					}
++
++					unguard;
++					return false;
++				}
++
+ 				bool drop = false;
+ 				bool kick = false;
+ 				g_Firewall.OnPacketRecv(pSocket, opCode, drop, kick);
+--- /dev/null
++++ b/GX_AntiBotServer.h
+@@ -0,0 +1,71 @@
++#pragma once
++
++#include <windows.h>
++
++class CUserSocket;
++
++#define GX_AB_CUSTOM_CHALLENGE_ID        3
++#define GX_AB_INLINE_TAG_MAGIC           0x42415847
++#define GX_AB_INLINE_TAG_VERSION         1
++
++#define GX_AB_TRUST_NONE                 0
++#define GX_AB_TRUST_EXACT                1
++#define GX_AB_TRUST_MACRO                2
++#define GX_AB_TRUST_INPUT_ONLY           3
++
++#pragma pack(push, 1)
++struct GX_AB_PACKET_TAG
++{
++	DWORD magic;
++	DWORD seq;
++	DWORD mode;
++	DWORD macLo;
++	DWORD macHi;
++};
++#pragma pack(pop)
++
++enum GX_AB_VERIFY_RESULT
++{
++	GX_AB_VERIFY_OK = 0,
++	GX_AB_VERIFY_NOT_PROTECTED,
++	GX_AB_VERIFY_NO_SESSION,
++	GX_AB_VERIFY_MISSING_TAG,
++	GX_AB_VERIFY_BAD_MAGIC,
++	GX_AB_VERIFY_BAD_MODE,
++	GX_AB_VERIFY_REPLAY,
++	GX_AB_VERIFY_BAD_MAC,
++	GX_AB_VERIFY_BAD_PACKET
++};
++
++class CGXAntiBotServer
++{
++	BOOL m_Enabled;
++	BOOL m_AuditOnly;
++	BOOL m_KickOnFail;
++	BOOL m_RejectTrustNone;
++	BOOL m_LogSuccess;
++	BOOL m_LogFailure;
++	UINT m_MaxFails;
++
++	DWORD Rotl32(DWORD value, int bits) const;
++	DWORD Mix32(DWORD hash, DWORD value) const;
++	void BuildSessionKeys(DWORD requestId, DWORD nonceLo, DWORD nonceHi, DWORD& keyLo, DWORD& keyHi) const;
++	void GenerateChallenge(DWORD& requestId, DWORD& nonceLo, DWORD& nonceHi) const;
++	const char* ResultName(GX_AB_VERIFY_RESULT result) const;
++
++public:
++	CGXAntiBotServer();
++
++	void LoadINI();
++	BOOL IsEnabled() const { return m_Enabled; }
++	BOOL IsAuditOnly() const { return m_AuditOnly; }
++
++	// Llamar desde EnterWorld: g_CliExt.SendAntiBotChallenge(pUser->pSocket);
++	void SendChallenge(CUserSocket* pSocket);
++
++	// Devuelve false cuando el paquete debe ser descartado.
++	// Se llama una sola vez desde PacketHandler::HandleUserPacket.
++	bool ValidatePacket(CUserSocket* pSocket, BYTE opcode, const unsigned char* packet);
++};
++
++extern CGXAntiBotServer g_GXAntiBotServer;
+--- /dev/null
++++ b/GX_AntiBotServer.cpp
+@@ -0,0 +1,583 @@
++#include "StdAfx.h"
++#include "GX_AntiBotServer.h"
++#include "User.h"
++
++CGXAntiBotServer g_GXAntiBotServer;
++
++// Deben coincidir exactamente con AntiBot.cpp del cliente.
++static const DWORD GX_AB_STATIC_K0 = 0x7A91C2E3;
++static const DWORD GX_AB_STATIC_K1 = 0x1F36B8D4;
++static const DWORD GX_AB_STATIC_K2 = 0xA4C75E19;
++static const DWORD GX_AB_STATIC_K3 = 0xD9036B2F;
++
++struct GX_AB_PARSED_PACKET
++{
++	DWORD opcode;
++	DWORD exOpcode;
++	DWORD payloadLen;
++	DWORD value1;
++	DWORD value2;
++	DWORD value3;
++	DWORD value4;
++	DWORD value5;
++	DWORD value6;
++	GX_AB_PACKET_TAG tag;
++};
++
++CGXAntiBotServer::CGXAntiBotServer()
++	: m_Enabled(FALSE),
++	  m_AuditOnly(TRUE),
++	  m_KickOnFail(FALSE),
++	  m_RejectTrustNone(TRUE),
++	  m_LogSuccess(TRUE),
++	  m_LogFailure(TRUE),
++	  m_MaxFails(3)
++{
++}
++
++void CGXAntiBotServer::LoadINI()
++{
++	const TCHAR* section = _T("GX_ANTIBOT_INLINE");
++
++	m_Enabled = GetPrivateProfileInt(section, _T("Enabled"), 0, g_ConfigFile);
++	m_AuditOnly = GetPrivateProfileInt(section, _T("AuditOnly"), 1, g_ConfigFile);
++	m_KickOnFail = GetPrivateProfileInt(section, _T("KickOnFail"), 0, g_ConfigFile);
++	m_RejectTrustNone = GetPrivateProfileInt(section, _T("RejectTrustNone"), 1, g_ConfigFile);
++	m_LogSuccess = GetPrivateProfileInt(section, _T("LogSuccess"), 1, g_ConfigFile);
++	m_LogFailure = GetPrivateProfileInt(section, _T("LogFailure"), 1, g_ConfigFile);
++	m_MaxFails = GetPrivateProfileInt(section, _T("MaxFails"), 3, g_ConfigFile);
++
++	if(m_MaxFails < 1)
++		m_MaxFails = 1;
++
++	g_Log.Add(CLog::Blue,
++		"[GXAntiBotInline] Enabled[%d] AuditOnly[%d] KickOnFail[%d] MaxFails[%u] RejectTrustNone[%d] LogSuccess[%d] LogFailure[%d]",
++		m_Enabled,
++		m_AuditOnly,
++		m_KickOnFail,
++		m_MaxFails,
++		m_RejectTrustNone,
++		m_LogSuccess,
++		m_LogFailure);
++}
++
++DWORD CGXAntiBotServer::Rotl32(DWORD value, int bits) const
++{
++	return (value << bits) | (value >> (32 - bits));
++}
++
++DWORD CGXAntiBotServer::Mix32(DWORD hash, DWORD value) const
++{
++	hash ^= value + 0x9E3779B9 + (hash << 6) + (hash >> 2);
++	hash ^= Rotl32(hash, 13);
++	hash *= 0x85EBCA6B;
++	hash ^= hash >> 16;
++	return hash;
++}
++
++void CGXAntiBotServer::BuildSessionKeys(
++	DWORD requestId,
++	DWORD nonceLo,
++	DWORD nonceHi,
++	DWORD& keyLo,
++	DWORD& keyHi) const
++{
++	DWORD a = 0xBADC0FFE;
++	DWORD b = 0xC001D00D;
++
++	a = Mix32(a, GX_AB_STATIC_K0);
++	a = Mix32(a, nonceLo);
++	a = Mix32(a, GX_AB_STATIC_K2);
++	a = Mix32(a, requestId);
++	a = Mix32(a, nonceHi ^ GX_AB_STATIC_K1);
++
++	b = Mix32(b, GX_AB_STATIC_K3);
++	b = Mix32(b, nonceHi);
++	b = Mix32(b, GX_AB_STATIC_K1);
++	b = Mix32(b, requestId ^ GX_AB_STATIC_K0);
++	b = Mix32(b, nonceLo ^ GX_AB_STATIC_K2);
++
++	keyLo = a;
++	keyHi = b;
++}
++
++void CGXAntiBotServer::GenerateChallenge(DWORD& requestId, DWORD& nonceLo, DWORD& nonceHi) const
++{
++	DWORD values[3] = { 0, 0, 0 };
++	BOOL generated = FALSE;
++
++	typedef BOOLEAN (APIENTRY *RtlGenRandomFn)(PVOID, ULONG);
++	HMODULE hAdvapi = GetModuleHandleW(L"advapi32.dll");
++	if(!hAdvapi)
++		hAdvapi = LoadLibraryW(L"advapi32.dll");
++
++	if(hAdvapi)
++	{
++		RtlGenRandomFn fn = (RtlGenRandomFn)GetProcAddress(hAdvapi, "SystemFunction036");
++		if(fn)
++			generated = fn(values, sizeof(values));
++	}
++
++	if(!generated)
++	{
++		LARGE_INTEGER counter;
++		QueryPerformanceCounter(&counter);
++		DWORD tick = GetTickCount();
++		DWORD tid = GetCurrentThreadId();
++
++		values[0] = tick ^ counter.LowPart ^ (DWORD)(ULONG_PTR)this;
++		values[1] = counter.HighPart ^ (tick << 11) ^ tid;
++		values[2] = Rotl32(values[0] ^ values[1] ^ 0xA7D3915B, 9);
++	}
++
++	requestId = values[0] ? values[0] : 1;
++	nonceLo = values[1] ? values[1] : 0x13572468;
++	nonceHi = values[2] ? values[2] : 0x24681357;
++}
++
++void CGXAntiBotServer::SendChallenge(CUserSocket* pSocket)
++{
++	guard;
++
++	if(!m_Enabled || !pSocket)
++	{
++		unguard;
++		return;
++	}
++
++	User* pUser = pSocket->GetUser();
++	if(!pUser || !pUser->pED)
++	{
++		g_Log.Add(CLog::Error, "[GXAntiBotInline] SendChallenge failed: invalid user/socket - Account[%S]", pSocket->accountName);
++		unguard;
++		return;
++	}
++
++	DWORD requestId = 0;
++	DWORD nonceLo = 0;
++	DWORD nonceHi = 0;
++	DWORD keyLo = 0;
++	DWORD keyHi = 0;
++
++	GenerateChallenge(requestId, nonceLo, nonceHi);
++	BuildSessionKeys(requestId, nonceLo, nonceHi, keyLo, keyHi);
++
++	// Publicar la sesion solamente cuando todos los valores ya estan listos.
++	InterlockedExchange(&pUser->pED->gxABReady, FALSE);
++	pUser->pED->gxABRequestId = requestId;
++	pUser->pED->gxABNonceLo = nonceLo;
++	pUser->pED->gxABNonceHi = nonceHi;
++	pUser->pED->gxABKeyLo = keyLo;
++	pUser->pED->gxABKeyHi = keyHi;
++	pUser->pED->gxABChallengeTick = GetTickCount();
++	InterlockedExchange(&pUser->pED->gxABLastSeq, 0);
++	InterlockedExchange(&pUser->pED->gxABFailCount, 0);
++	InterlockedExchange(&pUser->pED->gxABPassCount, 0);
++	MemoryBarrier();
++	InterlockedExchange(&pUser->pED->gxABReady, TRUE);
++
++	// Cliente: paquete 0x87, custom id DWORD=3, seguido por requestId/nonceLo/nonceHi.
++	pSocket->Send("cdddd", 0x87, GX_AB_CUSTOM_CHALLENGE_ID, requestId, nonceLo, nonceHi);
++
++	g_Log.Add(CLog::Blue,
++		"[GXAntiBotInline] CHALLENGE account[%S] char[%S] req[%u] nonce[%08X:%08X] audit[%d]",
++		pSocket->accountName,
++		pUser->pSD->wszName,
++		requestId,
++		nonceLo,
++		nonceHi,
++		m_AuditOnly);
++
++	unguard;
++}
++
++static DWORD GXAB_ReadD(const unsigned char* p)
++{
++	DWORD value = 0;
++	memcpy(&value, p, sizeof(value));
++	return value;
++}
++
++static WORD GXAB_ReadH(const unsigned char* p)
++{
++	WORD value = 0;
++	memcpy(&value, p, sizeof(value));
++	return value;
++}
++
++static BOOL GXAB_ReadTagAt(const unsigned char* packet, DWORD payloadLen, GX_AB_PACKET_TAG& tag)
++{
++	if(!packet)
++		return FALSE;
++
++	__try
++	{
++		memcpy(&tag, packet + payloadLen, sizeof(tag));
++	}
++	__except(EXCEPTION_EXECUTE_HANDLER)
++	{
++		memset(&tag, 0, sizeof(tag));
++		return FALSE;
++	}
++
++	return TRUE;
++}
++
++static BOOL GXAB_ParseCandidate(
++	BYTE opcode,
++	const unsigned char* packet,
++	DWORD payloadLen,
++	GX_AB_PARSED_PACKET& out)
++{
++	memset(&out, 0, sizeof(out));
++	out.opcode = opcode;
++	out.exOpcode = 0xFFFF;
++	out.payloadLen = payloadLen;
++
++	if(!GXAB_ReadTagAt(packet, payloadLen, out.tag))
++		return FALSE;
++
++	if(out.tag.magic != GX_AB_INLINE_TAG_MAGIC)
++		return FALSE;
++
++	__try
++	{
++		switch(opcode)
++		{
++		case 0x04:
++			if(payloadLen == 17) // C_ACTION: d d d d c
++			{
++				out.value1 = GXAB_ReadD(packet + 0);
++				out.value2 = GXAB_ReadD(packet + 4);
++				out.value3 = GXAB_ReadD(packet + 8);
++				out.value4 = GXAB_ReadD(packet + 12);
++				out.value5 = packet[16];
++				return TRUE;
++			}
++			if(payloadLen == 16) // C_REQUEST_ATTACK: d d d d
++			{
++				out.value1 = GXAB_ReadD(packet + 0);
++				out.value2 = GXAB_ReadD(packet + 4);
++				out.value3 = GXAB_ReadD(packet + 8);
++				out.value4 = GXAB_ReadD(packet + 12);
++				return TRUE;
++			}
++			break;
++
++		case 0x0A: // C_ATTACK: d d d d c
++			if(payloadLen == 17)
++			{
++				out.value1 = GXAB_ReadD(packet + 0);
++				out.value2 = GXAB_ReadD(packet + 4);
++				out.value3 = GXAB_ReadD(packet + 8);
++				out.value4 = GXAB_ReadD(packet + 12);
++				out.value5 = packet[16];
++				return TRUE;
++			}
++			break;
++
++		case 0x14: // C_USE_ITEM: d d
++			if(payloadLen == 8)
++			{
++				out.value1 = GXAB_ReadD(packet + 0);
++				out.value2 = GXAB_ReadD(packet + 4);
++				return TRUE;
++			}
++			break;
++
++		case 0x2F: // C_MAGIC_SKILL_USE: d d c
++			if(payloadLen == 9)
++			{
++				out.value1 = GXAB_ReadD(packet + 0);
++				out.value2 = GXAB_ReadD(packet + 4);
++				out.value3 = packet[8];
++				return TRUE;
++			}
++			break;
++
++		case 0x45: // C_REQUEST_ACTION_USE: d d c
++			if(payloadLen == 9)
++			{
++				out.value1 = GXAB_ReadD(packet + 0);
++				out.value2 = GXAB_ReadD(packet + 4);
++				out.value3 = packet[8];
++				return TRUE;
++			}
++			break;
++
++		case 0xD0: // C_EX_MAGIC_SKILL_USE_GROUND: h d d d d d c
++			if(payloadLen == 23 && GXAB_ReadH(packet + 0) == 0x002F)
++			{
++				out.exOpcode = 0x002F;
++				out.value1 = GXAB_ReadD(packet + 2);
++				out.value2 = GXAB_ReadD(packet + 6);
++				out.value3 = GXAB_ReadD(packet + 10);
++				out.value4 = GXAB_ReadD(packet + 14);
++				out.value5 = GXAB_ReadD(packet + 18);
++				out.value6 = packet[22];
++				return TRUE;
++			}
++			break;
++		}
++	}
++	__except(EXCEPTION_EXECUTE_HANDLER)
++	{
++		return FALSE;
++	}
++
++	return FALSE;
++}
++
++static BOOL GXAB_IsProtectedPacket(BYTE opcode, const unsigned char* packet)
++{
++	if(opcode == 0x04 || opcode == 0x0A || opcode == 0x14 || opcode == 0x2F || opcode == 0x45)
++		return TRUE;
++
++	if(opcode == 0xD0 && packet)
++	{
++		__try
++		{
++			return GXAB_ReadH(packet) == 0x002F;
++		}
++		__except(EXCEPTION_EXECUTE_HANDLER)
++		{
++			return FALSE;
++		}
++	}
++
++	return FALSE;
++}
++
++static void GXAB_StripVerifiedTag(CUserSocket* pSocket, const unsigned char* packet, const GX_AB_PARSED_PACKET& parsed)
++{
++	if(!pSocket || !packet)
++		return;
++
++	__try
++	{
++		// El checksum ya fue validado antes de llegar a este punto. El tag no debe
++		// quedar visible para los handlers originales del L2Server.
++		memset((void*)(packet + parsed.payloadLen), 0, sizeof(GX_AB_PACKET_TAG));
++	}
++	__except(EXCEPTION_EXECUTE_HANDLER)
++	{
++	}
++
++	if(pSocket->inPckSize >= (INT32)sizeof(GX_AB_PACKET_TAG))
++		pSocket->inPckSize -= (INT32)sizeof(GX_AB_PACKET_TAG);
++}
++
++const char* CGXAntiBotServer::ResultName(GX_AB_VERIFY_RESULT result) const
++{
++	switch(result)
++	{
++	case GX_AB_VERIFY_OK:            return "OK";
++	case GX_AB_VERIFY_NOT_PROTECTED: return "NOT_PROTECTED";
++	case GX_AB_VERIFY_NO_SESSION:    return "NO_SESSION";
++	case GX_AB_VERIFY_MISSING_TAG:   return "MISSING_TAG";
++	case GX_AB_VERIFY_BAD_MAGIC:     return "BAD_MAGIC";
++	case GX_AB_VERIFY_BAD_MODE:      return "BAD_MODE";
++	case GX_AB_VERIFY_REPLAY:        return "REPLAY";
++	case GX_AB_VERIFY_BAD_MAC:       return "BAD_MAC";
++	case GX_AB_VERIFY_BAD_PACKET:    return "BAD_PACKET";
++	default:                         return "UNKNOWN";
++	}
++}
++
++bool CGXAntiBotServer::ValidatePacket(CUserSocket* pSocket, BYTE opcode, const unsigned char* packet)
++{
++	if(!m_Enabled || !pSocket || !packet)
++		return true;
++
++	if(!GXAB_IsProtectedPacket(opcode, packet))
++		return true;
++
++	User* pUser = pSocket->GetUser();
++	if(!pUser || !pUser->pED)
++		return true;
++
++	GX_AB_VERIFY_RESULT result = GX_AB_VERIFY_OK;
++	GX_AB_PARSED_PACKET parsed;
++	BOOL parsedOk = FALSE;
++
++	if(!pUser->pED->gxABReady)
++	{
++		result = GX_AB_VERIFY_NO_SESSION;
++	}
++	else
++	{
++		// El opcode 0x04 tiene dos layouts validos en este cliente.
++		if(opcode == 0x04)
++		{
++			parsedOk = GXAB_ParseCandidate(opcode, packet, 17, parsed);
++			if(!parsedOk)
++				parsedOk = GXAB_ParseCandidate(opcode, packet, 16, parsed);
++		}
++		else if(opcode == 0x0A)
++			parsedOk = GXAB_ParseCandidate(opcode, packet, 17, parsed);
++		else if(opcode == 0x14)
++			parsedOk = GXAB_ParseCandidate(opcode, packet, 8, parsed);
++		else if(opcode == 0x2F || opcode == 0x45)
++			parsedOk = GXAB_ParseCandidate(opcode, packet, 9, parsed);
++		else if(opcode == 0xD0)
++			parsedOk = GXAB_ParseCandidate(opcode, packet, 23, parsed);
++
++		if(!parsedOk)
++		{
++			result = GX_AB_VERIFY_MISSING_TAG;
++		}
++		else if(parsed.tag.magic != GX_AB_INLINE_TAG_MAGIC)
++		{
++			result = GX_AB_VERIFY_BAD_MAGIC;
++		}
++		else if(parsed.tag.mode > GX_AB_TRUST_INPUT_ONLY || (m_RejectTrustNone && parsed.tag.mode == GX_AB_TRUST_NONE))
++		{
++			result = GX_AB_VERIFY_BAD_MODE;
++		}
++		else
++		{
++			LONG lastSeq = pUser->pED->gxABLastSeq;
++			if(parsed.tag.seq == 0 || parsed.tag.seq <= (DWORD)lastSeq)
++			{
++				result = GX_AB_VERIFY_REPLAY;
++			}
++			else
++			{
++				DWORD lo = pUser->pED->gxABKeyLo;
++				DWORD hi = pUser->pED->gxABKeyHi;
++
++				lo = Mix32(lo, GX_AB_INLINE_TAG_MAGIC);
++				lo = Mix32(lo, GX_AB_INLINE_TAG_VERSION);
++				lo = Mix32(lo, parsed.tag.seq);
++				lo = Mix32(lo, parsed.opcode);
++				lo = Mix32(lo, parsed.exOpcode);
++				lo = Mix32(lo, parsed.tag.mode);
++				lo = Mix32(lo, parsed.payloadLen);
++				lo = Mix32(lo, parsed.value1);
++				lo = Mix32(lo, parsed.value2);
++				lo = Mix32(lo, parsed.value3);
++				lo = Mix32(lo, parsed.value4);
++				lo = Mix32(lo, parsed.value5);
++				lo = Mix32(lo, parsed.value6);
++				lo = Mix32(lo, pUser->pED->gxABNonceLo);
++				lo = Mix32(lo, pUser->pED->gxABRequestId);
++
++				hi = Mix32(hi, GX_AB_INLINE_TAG_MAGIC ^ 0xFFFFFFFF);
++				hi = Mix32(hi, parsed.tag.seq ^ 0xA5A5A5A5);
++				hi = Mix32(hi, parsed.payloadLen ^ 0x5A5A5A5A);
++				hi = Mix32(hi, parsed.value6);
++				hi = Mix32(hi, parsed.value5);
++				hi = Mix32(hi, parsed.value4);
++				hi = Mix32(hi, parsed.value3);
++				hi = Mix32(hi, parsed.value2);
++				hi = Mix32(hi, parsed.value1);
++				hi = Mix32(hi, parsed.tag.mode);
++				hi = Mix32(hi, parsed.exOpcode);
++				hi = Mix32(hi, parsed.opcode);
++				hi = Mix32(hi, pUser->pED->gxABNonceHi);
++				hi = Mix32(hi, pUser->pED->gxABRequestId ^ GX_AB_STATIC_K3);
++
++				if(parsed.tag.macLo != lo || parsed.tag.macHi != hi)
++				{
++					result = GX_AB_VERIFY_BAD_MAC;
++				}
++				else
++				{
++					// TCP mantiene el orden, pero CAS evita aceptar el mismo seq dos veces
++					// si dos hilos llegan simultaneamente.
++					LONG observed = pUser->pED->gxABLastSeq;
++					for(;;)
++					{
++						if(parsed.tag.seq <= (DWORD)observed)
++						{
++							result = GX_AB_VERIFY_REPLAY;
++							break;
++						}
++
++						LONG previous = InterlockedCompareExchange(
++							&pUser->pED->gxABLastSeq,
++							(LONG)parsed.tag.seq,
++							observed);
++
++						if(previous == observed)
++						{
++							result = GX_AB_VERIFY_OK;
++							break;
++						}
++
++						observed = previous;
++					}
++				}
++			}
++		}
++	}
++
++	// Si encontramos un tag estructural, retirarlo siempre antes de entregar
++	// el paquete original. Esto es importante en AuditOnly y para el layout
++	// C_REQUEST_ATTACK, que no trae el byte final de C_ACTION.
++	if(parsedOk)
++		GXAB_StripVerifiedTag(pSocket, packet, parsed);
++
++	if(result == GX_AB_VERIFY_OK)
++	{
++		InterlockedIncrement(&pUser->pED->gxABPassCount);
++		InterlockedExchange(&pUser->pED->gxABFailCount, 0);
++
++		if(m_LogSuccess)
++		{
++			g_Log.Add(CLog::Blue,
++				"[GXAntiBotInline] OK account[%S] char[%S] opcode[%02X:%04X] seq[%u] mode[%u] payload[%u] pass[%ld]",
++				pSocket->accountName,
++				pUser->pSD->wszName,
++				opcode,
++				parsed.exOpcode,
++				parsed.tag.seq,
++				parsed.tag.mode,
++				parsed.payloadLen,
++				pUser->pED->gxABPassCount);
++		}
++
++		return true;
++	}
++
++	LONG fails = InterlockedIncrement(&pUser->pED->gxABFailCount);
++
++	if(m_LogFailure)
++	{
++		DWORD seq = parsedOk ? parsed.tag.seq : 0;
++		DWORD mode = parsedOk ? parsed.tag.mode : 0;
++		DWORD exOpcode = parsedOk ? parsed.exOpcode : 0xFFFF;
++
++		g_Log.Add(CLog::Error,
++			"[GXAntiBotInline] FAIL reason[%s] account[%S] char[%S] opcode[%02X:%04X] seq[%u] mode[%u] fail[%ld] audit[%d] size[%d]",
++			ResultName(result),
++			pSocket->accountName,
++			pUser->pSD->wszName,
++			opcode,
++			exOpcode,
++			seq,
++			mode,
++			fails,
++			m_AuditOnly,
++			pSocket->inPckSize);
++	}
++
++	if(m_AuditOnly)
++		return true;
++
++	pUser->ActionFailed();
++
++	if(m_KickOnFail && (UINT)fails >= m_MaxFails)
++	{
++		g_Log.Add(CLog::Error,
++			"[GXAntiBotInline] CLOSE account[%S] char[%S] fails[%ld] lastReason[%s]",
++			pSocket->accountName,
++			pUser->pSD->wszName,
++			fails,
++			ResultName(result));
++
++		pSocket->Close(L"GXAntiBotInline");
++	}
++
++	return false;
++}

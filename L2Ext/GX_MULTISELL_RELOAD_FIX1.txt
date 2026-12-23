@@ -1,0 +1,49 @@
+﻿GX MULTISELL RELOAD FIX1
+
+Archivos modificados: MultiSell.h, Multisell.cpp, MenuExtension.cpp.
+Aplicacion: reemplazar estos tres archivos en el proyecto y hacer Rebuild de L2Ext.
+El ZIP contiene el proyecto original completo con estos cambios. No incluye una
+DLL nueva compilada; cualquier binario preexistente del archivo original no
+contiene este arreglo.
+
+Causa: insert() sobre mData conservaba el valor de los IDs existentes y tampoco
+eliminaba las listas borradas del script.
+
+Correccion:
+- ReadData construye un mapa temporal vacio en cada carga y lo publica mediante
+  swap bajo mDataLock: reemplazo completo sin exponer un mapa parcialmente cargado.
+- GetListSnapshot copia la lista y, cuando corresponde, las restricciones bajo
+  el mismo lock. Validate y GetPriceAndReward usan copias locales; no quedan
+  iteradores ni referencias al mapa compartido fuera del lock.
+- mReloadLock serializa las llamadas a ReadData. Ambos locks se inicializan en
+  el constructor, se liberan en el destructor y tienen guardas RAII.
+- BlockedDuplicateBuyItem pasa a ser privado y se publica junto con el mapa.
+- Un archivo vacio o ilegible conserva el ultimo mapa del extender.
+- El menu llama a ReadData en sus dos recargas; Init queda para el arranque.
+- Corregido el limite de GetPrivateProfileString (buffer de 0x4000 caracteres).
+- Corregido vReward[z] por vReward[n] al verificar compras duplicadas.
+- Protegido ConvertEntry contra listas vacias y multiplicacion fuera de rango;
+  Validate rechaza cantidades no positivas e indices negativos.
+
+Verificacion:
+Prueba aislada C++ de ReadData, GetListSnapshot, ConvertEntry y guardas extraidos
+literalmente del archivo corregido, con sustitutos de WinAPI, lectura de archivo
+y parser. Paso actualizacion de IDs, eliminacion de IDs, conservacion ante archivo
+vacio, vigencia de copias, limites y 4000 recargas simultaneas con 99282 lecturas.
+AddressSanitizer y UndefinedBehaviorSanitizer no detectaron errores en esa prueba
+(deteccion de fugas desactivada por limitacion del entorno).
+No equivale a compilar el proyecto con Visual Studio ni a probar GameServer real.
+
+Alcance:
+Los locks protegen los contenedores de CMultiSellDB del extender. No sincronizan
+las estructuras nativas del GameServer: el menu sigue ejecutando su destructor
++ carga nativos antes de ReadData. Tampoco invalidan ventanas ya abiertas en los
+clientes. No se garantiza atomicidad entre compra nativa y recarga nativa.
+El parser conserva sus reglas originales (incluidos formato e IDs duplicados).
+
+Prueba en servidor:
+1. Compilar e instalar la nueva DLL con el GameServer detenido; iniciar.
+2. Cambiar precio/recompensa y cantidad/orden de entradas de una lista existente.
+3. Borrar otra lista y agregar una nueva; recargar desde el menu.
+4. Cerrar y volver a abrir el multisell en el cliente. Comprobar las compras,
+   cantidades, restricciones de items duplicados y estadisticas.
